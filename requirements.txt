@@ -1,0 +1,11 @@
+flask>=3.0.0
+flask-cors>=4.0.0
+requests>=2.31.0
+urllib3>=2.0.0
+
+# Kubernetes client (for pod health)
+kubernetes>=28.1.0
+
+# IBM Cloud SDK (optional — for Secrets Manager SDK approach)
+# ibm-platform-services>=0.53.0
+# ibm-cloud-sdk-core>=3.20.0

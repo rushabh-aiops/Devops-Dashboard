@@ -1,0 +1,1762 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>DevOps Health Dashboard</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;700&family=Sora:wght@300;400;600;700&display=swap" rel="stylesheet"/>
+<style>
+  :root {
+    --bg:          #0a0d14;
+    --surface:     #111520;
+    --surface2:    #161c2d;
+    --border:      #1e2840;
+    --accent:      #00d4ff;
+    --accent2:     #7c3aed;
+    --green:       #00e676;
+    --yellow:      #ffc107;
+    --red:         #ff1744;
+    --orange:      #ff6d00;
+    --muted:       #4a5568;
+    --text:        #e2e8f0;
+    --text-dim:    #8892a4;
+    --font-mono:   'JetBrains Mono', monospace;
+    --font-sans:   'Sora', sans-serif;
+    --sidebar-w:   260px;
+    --header-h:    60px;
+    --radius:      12px;
+    --radius-sm:   8px;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    height: 100%; background: var(--bg); color: var(--text);
+    font-family: var(--font-sans); font-size: 14px; overflow: hidden;
+  }
+
+  /* ── LAYOUT ── */
+  #app { display: flex; height: 100vh; }
+
+  /* ── SIDEBAR ── */
+  #sidebar {
+    width: var(--sidebar-w); min-width: var(--sidebar-w);
+    background: var(--surface); border-right: 1px solid var(--border);
+    display: flex; flex-direction: column; overflow: hidden;
+    transition: width .3s ease;
+    z-index: 10;
+  }
+  #sidebar.collapsed { width: 68px; min-width: 68px; }
+
+  .sidebar-logo {
+    height: var(--header-h); display: flex; align-items: center; gap: 12px;
+    padding: 0 18px; border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+  .logo-icon {
+    width: 32px; height: 32px; flex-shrink: 0;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    border-radius: 8px; display: flex; align-items: center; justify-content: center;
+    font-size: 16px;
+  }
+  .logo-text { font-weight: 700; font-size: 14px; white-space: nowrap; overflow: hidden; }
+  .logo-text span { color: var(--accent); }
+
+  #sidebar-toggle {
+    width: 28px; height: 28px; margin-left: auto; flex-shrink: 0;
+    background: var(--border); border: none; border-radius: 6px;
+    color: var(--text-dim); cursor: pointer; display: flex; align-items: center; justify-content: center;
+    font-size: 12px; transition: background .2s;
+  }
+  #sidebar-toggle:hover { background: var(--accent); color: #000; }
+
+  .nav-section { padding: 16px 0; flex-shrink: 0; }
+  .nav-section-label {
+    font-size: 10px; font-weight: 700; letter-spacing: 1.5px;
+    color: var(--muted); padding: 0 20px 8px; text-transform: uppercase;
+    white-space: nowrap; overflow: hidden;
+  }
+  #sidebar.collapsed .nav-section-label { opacity: 0; }
+
+  .nav-item {
+    display: flex; align-items: center; gap: 12px;
+    padding: 10px 18px; cursor: pointer; border-radius: 0;
+    transition: background .2s, color .2s; position: relative;
+    white-space: nowrap; overflow: hidden; color: var(--text-dim);
+    border: none; background: none; width: 100%; text-align: left;
+    font-family: var(--font-sans); font-size: 13.5px;
+  }
+  .nav-item:hover { background: var(--surface2); color: var(--text); }
+  .nav-item.active {
+    background: linear-gradient(90deg, rgba(0,212,255,.12), transparent);
+    color: var(--accent);
+  }
+  .nav-item.active::before {
+    content: ''; position: absolute; left: 0; top: 0; bottom: 0;
+    width: 3px; background: var(--accent); border-radius: 0 3px 3px 0;
+  }
+  .nav-icon { width: 20px; text-align: center; flex-shrink: 0; font-size: 16px; }
+  .nav-label { flex: 1; }
+  .nav-badge {
+    background: var(--accent2); color: #fff; font-size: 10px;
+    padding: 2px 6px; border-radius: 10px; font-weight: 600;
+  }
+  #sidebar.collapsed .nav-label,
+  #sidebar.collapsed .nav-badge { display: none; }
+
+  .sidebar-bottom {
+    margin-top: auto; padding: 16px 0; border-top: 1px solid var(--border);
+  }
+
+  /* ── MAIN ── */
+  #main { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+
+  /* ── TOPBAR ── */
+  #topbar {
+    height: var(--header-h); background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; gap: 16px; padding: 0 24px;
+    flex-shrink: 0;
+  }
+  #page-title { font-size: 16px; font-weight: 700; }
+  #page-subtitle { font-size: 12px; color: var(--text-dim); font-family: var(--font-mono); }
+  .topbar-spacer { flex: 1; }
+
+  .topbar-btn {
+    padding: 7px 14px; border-radius: var(--radius-sm);
+    border: 1px solid var(--border); background: var(--surface2);
+    color: var(--text); cursor: pointer; font-size: 12.5px;
+    display: flex; align-items: center; gap: 6px;
+    transition: all .2s; font-family: var(--font-sans);
+  }
+  .topbar-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .topbar-btn.primary {
+    background: var(--accent); color: #000; border-color: var(--accent); font-weight: 600;
+  }
+  .topbar-btn.primary:hover { background: #00b8d9; border-color: #00b8d9; color: #000; }
+
+  #refresh-timer {
+    font-family: var(--font-mono); font-size: 11px;
+    color: var(--text-dim); display: flex; align-items: center; gap: 6px;
+  }
+  .pulse-dot {
+    width: 7px; height: 7px; border-radius: 50%; background: var(--green);
+    animation: pulse 2s infinite;
+  }
+  @keyframes pulse {
+    0%,100% { opacity: 1; transform: scale(1); }
+    50% { opacity: .4; transform: scale(.8); }
+  }
+
+  /* ── CONTENT ── */
+  #content {
+    flex: 1; overflow-y: auto; padding: 24px;
+    scrollbar-width: thin; scrollbar-color: var(--border) transparent;
+  }
+  #content::-webkit-scrollbar { width: 6px; }
+  #content::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+  /* ── PAGES ── */
+  .page { display: none; }
+  .page.active { display: block; animation: fadeIn .3s ease; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+
+  /* ── CARDS ── */
+  .card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 20px;
+  }
+  .card-title {
+    font-size: 12px; font-weight: 700; letter-spacing: 1px;
+    text-transform: uppercase; color: var(--text-dim); margin-bottom: 16px;
+  }
+
+  /* ── STAT GRID ── */
+  .stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px; margin-bottom: 24px; }
+  .stat-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 20px; position: relative; overflow: hidden;
+  }
+  .stat-card::after {
+    content: ''; position: absolute; top: 0; right: 0;
+    width: 60px; height: 60px; border-radius: 0 12px 0 60px;
+    background: currentColor; opacity: .06;
+  }
+  .stat-value { font-size: 32px; font-weight: 700; font-family: var(--font-mono); line-height: 1; margin-bottom: 4px; }
+  .stat-label { font-size: 12px; color: var(--text-dim); }
+  .stat-card.healthy { color: var(--green); border-color: rgba(0,230,118,.2); }
+  .stat-card.unhealthy { color: var(--red); border-color: rgba(255,23,68,.2); }
+  .stat-card.degraded { color: var(--yellow); border-color: rgba(255,193,7,.2); }
+  .stat-card.total { color: var(--accent); border-color: rgba(0,212,255,.2); }
+
+  /* ── DONUT CHARTS ── */
+  .donut-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 16px; margin-bottom: 24px; }
+  .donut-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 20px;
+    display: flex; flex-direction: column; align-items: center; gap: 12px;
+    transition: border-color .2s, transform .2s;
+  }
+  .donut-card:hover { border-color: var(--accent); transform: translateY(-2px); }
+  .donut-label { font-size: 12px; font-weight: 600; text-align: center; color: var(--text-dim); }
+  .donut-wrap { position: relative; width: 100px; height: 100px; }
+  .donut-wrap svg { transform: rotate(-90deg); }
+  .donut-center {
+    position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%);
+    text-align: center;
+  }
+  .donut-pct { font-size: 18px; font-weight: 700; font-family: var(--font-mono); line-height: 1; }
+  .donut-sub { font-size: 9px; color: var(--text-dim); }
+
+  /* ── TABLE ── */
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; }
+  th {
+    text-align: left; font-size: 11px; font-weight: 700; letter-spacing: 1px;
+    text-transform: uppercase; color: var(--text-dim); padding: 10px 14px;
+    border-bottom: 1px solid var(--border); white-space: nowrap;
+  }
+  td { padding: 11px 14px; border-bottom: 1px solid rgba(30,40,64,.5); font-size: 13px; }
+  tr:hover td { background: var(--surface2); }
+  .badge {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 3px 9px; border-radius: 20px; font-size: 11px; font-weight: 600;
+    font-family: var(--font-mono);
+  }
+  .badge.healthy { background: rgba(0,230,118,.15); color: var(--green); }
+  .badge.unhealthy { background: rgba(255,23,68,.15); color: var(--red); }
+  .badge.degraded { background: rgba(255,193,7,.15); color: var(--yellow); }
+  .badge.unknown { background: rgba(74,85,104,.3); color: var(--muted); }
+  .badge.checking { background: rgba(0,212,255,.1); color: var(--accent); }
+  .badge-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+
+  .version-tag {
+    font-family: var(--font-mono); font-size: 11px;
+    background: rgba(124,58,237,.2); color: #a78bfa;
+    padding: 2px 8px; border-radius: 4px;
+  }
+
+  .icon-btn {
+    background: none; border: 1px solid var(--border); color: var(--text-dim);
+    padding: 5px 8px; border-radius: 6px; cursor: pointer; font-size: 12px;
+    transition: all .15s;
+  }
+  .icon-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .icon-btn.danger:hover { border-color: var(--red); color: var(--red); }
+
+  /* ── SEARCH / FILTER BAR ── */
+  .filter-bar {
+    display: flex; gap: 12px; align-items: center; margin-bottom: 20px; flex-wrap: wrap;
+  }
+  .search-box {
+    flex: 1; min-width: 200px; position: relative;
+  }
+  .search-box input {
+    width: 100%; background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius-sm); padding: 8px 12px 8px 36px;
+    color: var(--text); font-size: 13px; font-family: var(--font-sans);
+    outline: none; transition: border-color .2s;
+  }
+  .search-box input:focus { border-color: var(--accent); }
+  .search-box::before {
+    content: '🔍'; position: absolute; left: 11px; top: 50%;
+    transform: translateY(-50%); font-size: 12px; pointer-events: none;
+  }
+  select, input[type="text"], input[type="url"], input[type="password"] {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius-sm); padding: 8px 12px;
+    color: var(--text); font-size: 13px; font-family: var(--font-sans);
+    outline: none; transition: border-color .2s;
+  }
+  select:focus, input:focus { border-color: var(--accent); }
+  select { cursor: pointer; }
+
+  /* ── GRID LAYOUT ── */
+  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 24px; }
+  .three-col { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 20px; margin-bottom: 24px; }
+  @media (max-width: 900px) { .two-col, .three-col { grid-template-columns: 1fr; } }
+
+  /* ── MODAL ── */
+  .modal-overlay {
+    display: none; position: fixed; inset: 0; background: rgba(0,0,0,.7);
+    backdrop-filter: blur(4px); z-index: 100;
+    align-items: center; justify-content: center;
+  }
+  .modal-overlay.open { display: flex; animation: fadeIn .2s ease; }
+  .modal {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 28px; width: 520px; max-width: 95vw;
+    max-height: 90vh; overflow-y: auto;
+  }
+  .modal-title { font-size: 16px; font-weight: 700; margin-bottom: 20px; }
+  .form-group { margin-bottom: 16px; }
+  .form-label { font-size: 12px; font-weight: 600; color: var(--text-dim); margin-bottom: 6px; display: block; text-transform: uppercase; letter-spacing: .5px; }
+  .form-group input, .form-group select, .form-group textarea {
+    width: 100%;
+  }
+  textarea {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius-sm); padding: 8px 12px;
+    color: var(--text); font-size: 13px; font-family: var(--font-mono);
+    outline: none; resize: vertical; transition: border-color .2s;
+  }
+  textarea:focus { border-color: var(--accent); }
+  .modal-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 20px; }
+  .btn {
+    padding: 9px 20px; border-radius: var(--radius-sm); font-size: 13px;
+    font-weight: 600; cursor: pointer; border: none; transition: all .2s;
+    font-family: var(--font-sans);
+  }
+  .btn-primary { background: var(--accent); color: #000; }
+  .btn-primary:hover { background: #00b8d9; }
+  .btn-secondary { background: var(--surface2); color: var(--text); border: 1px solid var(--border); }
+  .btn-secondary:hover { border-color: var(--text-dim); }
+  .btn-danger { background: rgba(255,23,68,.2); color: var(--red); border: 1px solid rgba(255,23,68,.3); }
+  .btn-danger:hover { background: var(--red); color: #fff; }
+
+  /* ── VERIFY PANEL ── */
+  .verify-result {
+    margin-top: 12px; padding: 12px 16px; border-radius: var(--radius-sm);
+    background: var(--surface2); border: 1px solid var(--border);
+    font-family: var(--font-mono); font-size: 12px; display: none;
+  }
+
+  /* ── K8S ── */
+  .pod-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
+  .pod-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 16px;
+  }
+  .pod-name { font-family: var(--font-mono); font-size: 12px; margin-bottom: 8px; font-weight: 600; word-break: break-all; }
+  .pod-meta { display: flex; gap: 8px; flex-wrap: wrap; }
+
+  /* ── REGION TABS ── */
+  .region-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 20px; }
+  .rtab {
+    padding: 6px 14px; border-radius: 20px; border: 1px solid var(--border);
+    background: var(--surface); color: var(--text-dim); cursor: pointer;
+    font-size: 12px; font-weight: 600; transition: all .2s; white-space: nowrap;
+  }
+  .rtab.active { background: var(--accent); color: #000; border-color: var(--accent); }
+  .rtab:hover:not(.active) { border-color: var(--accent); color: var(--accent); }
+
+  /* ── TOAST ── */
+  #toast-container {
+    position: fixed; bottom: 24px; right: 24px; z-index: 200;
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .toast {
+    padding: 12px 18px; border-radius: var(--radius-sm);
+    background: var(--surface); border: 1px solid var(--border);
+    font-size: 13px; min-width: 260px; animation: slideIn .3s ease;
+    display: flex; align-items: center; gap: 10px;
+  }
+  @keyframes slideIn { from { opacity: 0; transform: translateX(40px); } to { opacity: 1; transform: translateX(0); } }
+  .toast.success { border-color: var(--green); }
+  .toast.error { border-color: var(--red); }
+  .toast.info { border-color: var(--accent); }
+
+  /* ── SETTINGS ── */
+  .settings-section { margin-bottom: 28px; }
+  .settings-section h3 { font-size: 14px; font-weight: 700; margin-bottom: 4px; }
+  .settings-section p { font-size: 12px; color: var(--text-dim); margin-bottom: 16px; }
+  .settings-row {
+    display: flex; align-items: center; gap: 12px;
+    padding: 12px 0; border-bottom: 1px solid var(--border);
+  }
+  .settings-row:last-child { border-bottom: none; }
+  .settings-row-label { flex: 1; font-size: 13px; }
+  .settings-row-desc { font-size: 11px; color: var(--text-dim); margin-top: 2px; }
+
+  /* secret input */
+  .secret-field { position: relative; }
+  .secret-field input { padding-right: 36px; }
+  .secret-toggle {
+    position: absolute; right: 10px; top: 50%; transform: translateY(-50%);
+    background: none; border: none; cursor: pointer; color: var(--text-dim); font-size: 14px;
+  }
+
+  /* ── PROGRESS BAR ── */
+  .progress-bar-wrap { background: var(--surface2); border-radius: 4px; height: 6px; overflow: hidden; }
+  .progress-bar-fill { height: 100%; border-radius: 4px; transition: width .6s ease; }
+
+  /* ── DIVIDER ── */
+  .divider { border: none; border-top: 1px solid var(--border); margin: 20px 0; }
+
+  /* ── SECTION HEADER ── */
+  .section-header { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+  .section-header h2 { font-size: 15px; font-weight: 700; }
+  .section-header-actions { margin-left: auto; display: flex; gap: 8px; }
+
+  /* ── LOADING SPINNER ── */
+  .spinner {
+    width: 20px; height: 20px; border: 2px solid var(--border);
+    border-top-color: var(--accent); border-radius: 50%;
+    animation: spin 1s linear infinite; display: inline-block;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* big ring chart */
+  .ring-overview-wrap {
+    display: flex; align-items: center; gap: 40px; justify-content: center;
+    padding: 20px 0;
+  }
+  .ring-chart-outer { position: relative; }
+  .ring-legend { display: flex; flex-direction: column; gap: 10px; }
+  .ring-legend-item { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+  .ring-legend-dot { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; }
+  .ring-legend-val { font-family: var(--font-mono); font-weight: 700; margin-left: auto; min-width: 30px; text-align: right; }
+
+</style>
+</head>
+<body>
+
+<div id="app">
+  <!-- SIDEBAR -->
+  <nav id="sidebar">
+    <div class="sidebar-logo">
+      <div class="logo-icon">🛡️</div>
+      <div class="logo-text">Dev<span>Ops</span> Monitor</div>
+      <button id="sidebar-toggle" onclick="toggleSidebar()">◀</button>
+    </div>
+
+    <div class="nav-section">
+      <div class="nav-section-label">Overview</div>
+      <button class="nav-item active" onclick="navigate('dashboard')">
+        <span class="nav-icon">📊</span>
+        <span class="nav-label">Dashboard</span>
+      </button>
+      <button class="nav-item" onclick="navigate('services')">
+        <span class="nav-icon">🔌</span>
+        <span class="nav-label">Services</span>
+        <span class="nav-badge" id="nav-badge-services">0</span>
+      </button>
+    </div>
+
+    <div class="nav-section">
+      <div class="nav-section-label">Regions</div>
+      <button class="nav-item" onclick="navigate('regions')">
+        <span class="nav-icon">🌍</span>
+        <span class="nav-label">Region Status</span>
+      </button>
+      <button class="nav-item" onclick="navigate('verify')">
+        <span class="nav-icon">✅</span>
+        <span class="nav-label">Verify Deployment</span>
+      </button>
+    </div>
+
+    <div class="nav-section">
+      <div class="nav-section-label">Kubernetes</div>
+      <button class="nav-item" onclick="navigate('k8s')">
+        <span class="nav-icon">☸️</span>
+        <span class="nav-label">Cluster Health</span>
+      </button>
+      <button class="nav-item" onclick="navigate('pods')">
+        <span class="nav-icon">📦</span>
+        <span class="nav-label">Pod Status</span>
+      </button>
+    </div>
+
+    <div class="nav-section">
+      <div class="nav-section-label">Manage</div>
+      <button class="nav-item" onclick="navigate('manage')">
+        <span class="nav-icon">⚙️</span>
+        <span class="nav-label">Manage Services</span>
+      </button>
+      <button class="nav-item" onclick="navigate('settings')">
+        <span class="nav-icon">🔐</span>
+        <span class="nav-label">Settings & Secrets</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- MAIN -->
+  <div id="main">
+    <!-- TOPBAR -->
+    <div id="topbar">
+      <div>
+        <div id="page-title">Dashboard</div>
+        <div id="page-subtitle">All Systems Overview</div>
+      </div>
+      <div class="topbar-spacer"></div>
+      <div id="refresh-timer"><div class="pulse-dot"></div><span id="timer-text">Auto-refresh in 30s</span></div>
+      <button class="topbar-btn" onclick="refreshAll()">🔄 Refresh</button>
+      <button class="topbar-btn primary" onclick="openAddServiceModal()">+ Add Service</button>
+    </div>
+
+    <!-- CONTENT -->
+    <div id="content">
+
+      <!-- ═══════════════ DASHBOARD PAGE ═══════════════ -->
+      <div class="page active" id="page-dashboard">
+        <div class="stat-grid">
+          <div class="stat-card total">
+            <div class="stat-value" id="stat-total">—</div>
+            <div class="stat-label">Total Services</div>
+          </div>
+          <div class="stat-card healthy">
+            <div class="stat-value" id="stat-healthy">—</div>
+            <div class="stat-label">Healthy</div>
+          </div>
+          <div class="stat-card degraded">
+            <div class="stat-value" id="stat-degraded">—</div>
+            <div class="stat-label">Degraded</div>
+          </div>
+          <div class="stat-card unhealthy">
+            <div class="stat-value" id="stat-unhealthy">—</div>
+            <div class="stat-label">Unhealthy / Down</div>
+          </div>
+        </div>
+
+        <!-- Big ring + region donuts -->
+        <div class="two-col">
+          <div class="card">
+            <div class="card-title">Global Health Overview</div>
+            <div class="ring-overview-wrap">
+              <div class="ring-chart-outer">
+                <svg id="big-ring-svg" width="160" height="160" viewBox="0 0 160 160"></svg>
+              </div>
+              <div class="ring-legend" id="ring-legend"></div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-title">Services by Region</div>
+            <div id="region-bar-list"></div>
+          </div>
+        </div>
+
+        <!-- Recent incidents -->
+        <div class="card">
+          <div class="section-header">
+            <h2>Recent Health Events</h2>
+            <div class="section-header-actions">
+              <button class="topbar-btn" onclick="navigate('services')">View All →</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr>
+                <th>Service</th><th>Region</th><th>Status</th><th>Version</th><th>Last Checked</th>
+              </tr></thead>
+              <tbody id="recent-events-tbody">
+                <tr><td colspan="5" style="text-align:center;color:var(--text-dim);padding:30px;">Loading…</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- ═══════════════ SERVICES PAGE ═══════════════ -->
+      <div class="page" id="page-services">
+        <div class="filter-bar">
+          <div class="search-box"><input type="text" id="svc-search" placeholder="Search services…" oninput="renderServicesTable()"/></div>
+          <select id="svc-region-filter" onchange="renderServicesTable()">
+            <option value="">All Regions</option>
+          </select>
+          <select id="svc-status-filter" onchange="renderServicesTable()">
+            <option value="">All Status</option>
+            <option value="healthy">Healthy</option>
+            <option value="unhealthy">Unhealthy</option>
+            <option value="degraded">Degraded</option>
+            <option value="unknown">Unknown</option>
+          </select>
+          <button class="topbar-btn" onclick="checkAllServices()">🔄 Check All</button>
+        </div>
+
+        <div class="donut-grid" id="region-donuts"></div>
+
+        <div class="card">
+          <div class="table-wrap">
+            <table>
+              <thead><tr>
+                <th>Service Name</th><th>Region</th><th>Version</th><th>Status</th>
+                <th>Response</th><th>Last Check</th><th>Actions</th>
+              </tr></thead>
+              <tbody id="services-tbody">
+                <tr><td colspan="7" style="text-align:center;color:var(--text-dim);padding:30px;"><div class="spinner"></div></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- ═══════════════ REGIONS PAGE ═══════════════ -->
+      <div class="page" id="page-regions">
+        <div class="region-tabs" id="region-tabs-bar"></div>
+        <div id="region-detail-content"></div>
+      </div>
+
+      <!-- ═══════════════ VERIFY PAGE ═══════════════ -->
+      <div class="page" id="page-verify">
+        <div class="two-col">
+          <div class="card">
+            <div class="card-title">Manual Verification</div>
+            <div class="form-group">
+              <label class="form-label">Select Service</label>
+              <select id="verify-service-select" style="width:100%" onchange="prefillVerify()"></select>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Select Region</label>
+              <select id="verify-region-select" style="width:100%" onchange="prefillVerify()"></select>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Health Check URL</label>
+              <input type="url" id="verify-url" style="width:100%" placeholder="https://…/health"/>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Expected Service Name (optional)</label>
+              <input type="text" id="verify-expected-name" style="width:100%" placeholder="my-service"/>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Expected Version (optional)</label>
+              <input type="text" id="verify-expected-version" style="width:100%" placeholder="v1.2.3"/>
+            </div>
+            <button class="btn btn-primary" onclick="runVerify()" style="width:100%">▶ Run Check</button>
+            <div class="verify-result" id="verify-result"></div>
+          </div>
+          <div class="card">
+            <div class="card-title">Verification History</div>
+            <div id="verify-history-list" style="display:flex;flex-direction:column;gap:10px;">
+              <div style="color:var(--text-dim);font-size:13px;text-align:center;padding:30px;">No checks run yet</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ═══════════════ K8S OVERVIEW PAGE ═══════════════ -->
+      <div class="page" id="page-k8s">
+        <div class="stat-grid">
+          <div class="stat-card total">
+            <div class="stat-value" id="k8s-total-pods">—</div>
+            <div class="stat-label">Total Pods</div>
+          </div>
+          <div class="stat-card healthy">
+            <div class="stat-value" id="k8s-running">—</div>
+            <div class="stat-label">Running</div>
+          </div>
+          <div class="stat-card degraded">
+            <div class="stat-value" id="k8s-pending">—</div>
+            <div class="stat-label">Pending</div>
+          </div>
+          <div class="stat-card unhealthy">
+            <div class="stat-value" id="k8s-error">—</div>
+            <div class="stat-label">Error / Unknown</div>
+          </div>
+        </div>
+
+        <div class="two-col">
+          <div class="card">
+            <div class="card-title">Pod Health Distribution</div>
+            <div class="ring-overview-wrap">
+              <svg id="k8s-ring-svg" width="140" height="140" viewBox="0 0 140 140"></svg>
+              <div class="ring-legend" id="k8s-ring-legend"></div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-title">Cluster Configuration</div>
+            <div id="k8s-config-display">
+              <div style="color:var(--text-dim);font-size:13px;">No cluster configured. Go to <b>Settings & Secrets</b> to configure IBM Cloud Secrets Manager.</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="section-header">
+            <h2>Namespace Summary</h2>
+            <div class="section-header-actions">
+              <button class="topbar-btn" onclick="refreshK8s()">🔄 Refresh Pods</button>
+            </div>
+          </div>
+          <div id="k8s-namespace-list" style="color:var(--text-dim);font-size:13px;text-align:center;padding:30px;">
+            Configure a cluster to see pod data.
+          </div>
+        </div>
+      </div>
+
+      <!-- ═══════════════ PODS PAGE ═══════════════ -->
+      <div class="page" id="page-pods">
+        <div class="filter-bar">
+          <div class="search-box"><input type="text" id="pod-search" placeholder="Search pods…" oninput="renderPodsTable()"/></div>
+          <select id="pod-ns-filter" onchange="renderPodsTable()">
+            <option value="">All Namespaces</option>
+          </select>
+          <select id="pod-status-filter" onchange="renderPodsTable()">
+            <option value="">All Status</option>
+            <option value="Running">Running</option>
+            <option value="Pending">Pending</option>
+            <option value="Failed">Failed</option>
+            <option value="Unknown">Unknown</option>
+            <option value="ContainerStatusUnknown">ContainerStatusUnknown</option>
+          </select>
+        </div>
+        <div class="card">
+          <div class="table-wrap">
+            <table>
+              <thead><tr>
+                <th>Pod Name</th><th>Namespace</th><th>Status</th><th>Restarts</th><th>Node</th><th>Age</th>
+              </tr></thead>
+              <tbody id="pods-tbody">
+                <tr><td colspan="6" style="text-align:center;color:var(--text-dim);padding:30px;">No pod data. Configure a cluster first.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- ═══════════════ MANAGE SERVICES PAGE ═══════════════ -->
+      <div class="page" id="page-manage">
+        <div class="filter-bar">
+          <div class="search-box"><input type="text" id="manage-search" placeholder="Search services…" oninput="renderManageTable()"/></div>
+          <button class="topbar-btn primary" onclick="openAddServiceModal()">+ Add Service</button>
+          <button class="topbar-btn" onclick="openImportModal()">📥 Bulk Import</button>
+        </div>
+        <div class="card">
+          <div class="table-wrap">
+            <table>
+              <thead><tr>
+                <th>Service Name</th><th>Region</th><th>Health URL</th><th>Added</th><th>Actions</th>
+              </tr></thead>
+              <tbody id="manage-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- ═══════════════ SETTINGS PAGE ═══════════════ -->
+      <div class="page" id="page-settings">
+        <div class="two-col">
+          <div>
+            <!-- IBM Secrets Manager -->
+            <div class="card settings-section" style="margin-bottom:20px;">
+              <div class="card-title">🔐 IBM Cloud Secrets Manager</div>
+              <p style="font-size:12px;color:var(--text-dim);margin-bottom:16px;">
+                API keys are pulled from IBM Secrets Manager — never stored in code. Configure the Secrets Manager endpoint and IAM API key below.
+              </p>
+              <div class="form-group">
+                <label class="form-label">Secrets Manager URL</label>
+                <input type="url" id="sm-url" style="width:100%" placeholder="https://&lt;instance-id&gt;.&lt;region&gt;.secrets-manager.appdomain.cloud"/>
+              </div>
+              <div class="form-group">
+                <label class="form-label">IBM Cloud IAM API Key</label>
+                <div class="secret-field">
+                  <input type="password" id="sm-iam-key" style="width:100%" placeholder="••••••••••••••••"/>
+                  <button class="secret-toggle" onclick="toggleSecret('sm-iam-key')">👁</button>
+                </div>
+              </div>
+              <div class="form-group">
+                <label class="form-label">Secret Group (optional)</label>
+                <input type="text" id="sm-group" style="width:100%" placeholder="kubernetes-credentials"/>
+              </div>
+              <div style="display:flex;gap:10px;margin-top:16px;">
+                <button class="btn btn-primary" onclick="saveSecretsManagerConfig()">💾 Save Config</button>
+                <button class="btn btn-secondary" onclick="testSecretsManager()">🧪 Test Connection</button>
+              </div>
+              <div class="verify-result" id="sm-test-result"></div>
+            </div>
+
+            <!-- K8s Clusters -->
+            <div class="card">
+              <div class="card-title">☸️ Kubernetes Clusters</div>
+              <p style="font-size:12px;color:var(--text-dim);margin-bottom:16px;">
+                Add clusters. The API key secret name is resolved via IBM Secrets Manager.
+              </p>
+              <div id="clusters-list" style="margin-bottom:16px;"></div>
+              <button class="btn btn-secondary" onclick="openAddClusterModal()" style="width:100%">+ Add Cluster</button>
+            </div>
+          </div>
+
+          <div>
+            <!-- Auto-refresh settings -->
+            <div class="card" style="margin-bottom:20px;">
+              <div class="card-title">⏱ Auto-Refresh</div>
+              <div class="settings-row">
+                <div>
+                  <div class="settings-row-label">Refresh Interval</div>
+                  <div class="settings-row-desc">How often to poll all health endpoints</div>
+                </div>
+                <select id="refresh-interval" onchange="setRefreshInterval()">
+                  <option value="30">30 seconds</option>
+                  <option value="60">1 minute</option>
+                  <option value="120">2 minutes</option>
+                  <option value="300">5 minutes</option>
+                </select>
+              </div>
+              <div class="settings-row">
+                <div>
+                  <div class="settings-row-label">Backend API URL</div>
+                  <div class="settings-row-desc">Flask backend address</div>
+                </div>
+              </div>
+              <input type="url" id="backend-url" style="width:100%" placeholder="http://localhost:5000" value="http://localhost:5000"/>
+              <button class="btn btn-primary" onclick="saveBackendUrl()" style="margin-top:12px;">Save</button>
+            </div>
+
+            <!-- About -->
+            <div class="card">
+              <div class="card-title">ℹ️ About</div>
+              <div style="font-size:13px;line-height:1.8;color:var(--text-dim);">
+                <b style="color:var(--text);">DevOps Health Dashboard</b><br/>
+                Version: <span class="version-tag">v1.0.0</span><br/>
+                Frontend: HTML + Vanilla JS<br/>
+                Backend: Python Flask<br/>
+                Secrets: IBM Cloud Secrets Manager<br/>
+                K8s: Kubernetes Python Client
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div><!-- /content -->
+  </div><!-- /main -->
+</div><!-- /app -->
+
+<!-- TOAST CONTAINER -->
+<div id="toast-container"></div>
+
+<!-- ═══ ADD SERVICE MODAL ═══ -->
+<div class="modal-overlay" id="modal-add-service">
+  <div class="modal">
+    <div class="modal-title" id="modal-add-title">➕ Add Service</div>
+    <div class="form-group">
+      <label class="form-label">Service Name</label>
+      <input type="text" id="svc-name-input" style="width:100%" placeholder="my-api-service"/>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Region</label>
+      <select id="svc-region-input" style="width:100%">
+        <option value="">— Select or type below —</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Or enter new region</label>
+      <input type="text" id="svc-new-region-input" style="width:100%" placeholder="us-south / eu-de / ap-north …"/>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Health Check URL</label>
+      <input type="url" id="svc-url-input" style="width:100%" placeholder="https://api.example.com/health"/>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-secondary" onclick="closeModal('modal-add-service')">Cancel</button>
+      <button class="btn btn-primary" onclick="saveService()">Save Service</button>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ EDIT SERVICE MODAL ═══ -->
+<div class="modal-overlay" id="modal-edit-service">
+  <div class="modal">
+    <div class="modal-title">✏️ Edit Service</div>
+    <input type="hidden" id="edit-svc-id"/>
+    <div class="form-group">
+      <label class="form-label">Service Name</label>
+      <input type="text" id="edit-svc-name" style="width:100%"/>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Region</label>
+      <input type="text" id="edit-svc-region" style="width:100%"/>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Health Check URL</label>
+      <input type="url" id="edit-svc-url" style="width:100%"/>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-secondary" onclick="closeModal('modal-edit-service')">Cancel</button>
+      <button class="btn btn-danger" onclick="deleteServiceFromEdit()">🗑 Delete</button>
+      <button class="btn btn-primary" onclick="updateService()">Update</button>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ ADD CLUSTER MODAL ═══ -->
+<div class="modal-overlay" id="modal-add-cluster">
+  <div class="modal">
+    <div class="modal-title">☸️ Add Kubernetes Cluster</div>
+    <div class="form-group">
+      <label class="form-label">Cluster Name / Alias</label>
+      <input type="text" id="cluster-name-input" style="width:100%" placeholder="prod-us-south"/>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Cluster API URL</label>
+      <input type="url" id="cluster-api-url-input" style="width:100%" placeholder="https://…:6443"/>
+    </div>
+    <div class="form-group">
+      <label class="form-label">IBM Secrets Manager — Secret Name for API Key</label>
+      <input type="text" id="cluster-secret-name" style="width:100%" placeholder="k8s-prod-us-south-apikey"/>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Default Namespace (optional)</label>
+      <input type="text" id="cluster-ns-input" style="width:100%" placeholder="default"/>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-secondary" onclick="closeModal('modal-add-cluster')">Cancel</button>
+      <button class="btn btn-primary" onclick="saveCluster()">Add Cluster</button>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ IMPORT MODAL ═══ -->
+<div class="modal-overlay" id="modal-import">
+  <div class="modal">
+    <div class="modal-title">📥 Bulk Import Services (JSON)</div>
+    <p style="font-size:12px;color:var(--text-dim);margin-bottom:12px;">Paste a JSON array of services. Each entry: <code style="color:var(--accent);">{"name","region","url"}</code></p>
+    <div class="form-group">
+      <textarea id="import-json" rows="10" placeholder='[
+  {"name": "auth-service", "region": "us-south", "url": "https://auth.us.example.com/health"},
+  {"name": "auth-service", "region": "eu-de",    "url": "https://auth.eu.example.com/health"}
+]'></textarea>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-secondary" onclick="closeModal('modal-import')">Cancel</button>
+      <button class="btn btn-primary" onclick="importServices()">Import</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ══════════════════════════════════════════════
+   STATE
+══════════════════════════════════════════════ */
+let BACKEND = localStorage.getItem('backend_url') || 'http://localhost:5000';
+let services = [];      // [{id, name, region, url, status, version, serviceName, responseMs, lastChecked}]
+let clusters = [];      // [{id, name, apiUrl, secretName, namespace}]
+let podData = [];       // from k8s api
+let verifyHistory = [];
+let refreshInterval = parseInt(localStorage.getItem('refresh_interval') || '30');
+let refreshCountdown = refreshInterval;
+let refreshTimer = null;
+let currentPage = 'dashboard';
+let currentRegionTab = null;
+
+/* ── bootstrap ── */
+window.addEventListener('DOMContentLoaded', () => {
+  loadLocalData();
+  document.getElementById('backend-url').value = BACKEND;
+  document.getElementById('refresh-interval').value = String(refreshInterval);
+  startRefreshTimer();
+  renderAll();
+  setTimeout(checkAllServices, 800);
+});
+
+/* ══════════════════════════════════════════════
+   PERSIST
+══════════════════════════════════════════════ */
+function loadLocalData() {
+  services = JSON.parse(localStorage.getItem('services') || '[]');
+  clusters = JSON.parse(localStorage.getItem('clusters') || '[]');
+  // seed example data if empty
+  if (services.length === 0) seedExampleData();
+  populateRegionFilters();
+}
+function saveLocalData() {
+  localStorage.setItem('services', JSON.stringify(services));
+  localStorage.setItem('clusters', JSON.stringify(clusters));
+}
+function seedExampleData() {
+  const regions = ['us-south','us-east','eu-de','eu-gb','ap-north','ap-south'];
+  const svcs = ['auth-service','user-api','order-service','payment-gateway','notification-svc','inventory-api','search-service','gateway-proxy'];
+  svcs.forEach(name => {
+    regions.slice(0, 3 + Math.floor(Math.random()*3)).forEach(r => {
+      services.push({
+        id: uid(), name, region: r,
+        url: `https://${r}.example.com/${name}/health`,
+        status: 'unknown', version: null, serviceName: null,
+        responseMs: null, lastChecked: null
+      });
+    });
+  });
+  saveLocalData();
+}
+function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2,7); }
+
+/* ══════════════════════════════════════════════
+   NAVIGATION
+══════════════════════════════════════════════ */
+function navigate(page) {
+  currentPage = page;
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  document.getElementById(`page-${page}`).classList.add('active');
+  document.querySelector(`.nav-item[onclick="navigate('${page}')"]`).classList.add('active');
+  const titles = {
+    dashboard: ['Dashboard','All Systems Overview'],
+    services: ['Services','Health Check Monitor'],
+    regions: ['Region Status','Per-Region Breakdown'],
+    verify: ['Verify Deployment','Manual Health Check'],
+    k8s: ['Cluster Health','Kubernetes Overview'],
+    pods: ['Pod Status','Running Pod Details'],
+    manage: ['Manage Services','Add / Remove / Update'],
+    settings: ['Settings & Secrets','IBM Cloud Integration']
+  };
+  document.getElementById('page-title').textContent = titles[page][0];
+  document.getElementById('page-subtitle').textContent = titles[page][1];
+  if (page === 'regions') renderRegionsPage();
+  if (page === 'services') { renderRegionDonuts(); renderServicesTable(); }
+  if (page === 'manage') renderManageTable();
+  if (page === 'verify') populateVerifyDropdowns();
+  if (page === 'pods') renderPodsTable();
+  if (page === 'settings') renderClusters();
+}
+
+function toggleSidebar() {
+  const s = document.getElementById('sidebar');
+  const btn = document.getElementById('sidebar-toggle');
+  s.classList.toggle('collapsed');
+  btn.textContent = s.classList.contains('collapsed') ? '▶' : '◀';
+}
+
+/* ══════════════════════════════════════════════
+   RENDER ALL
+══════════════════════════════════════════════ */
+function renderAll() {
+  renderStats();
+  renderBigRing();
+  renderRegionBars();
+  renderRecentEvents();
+  renderRegionDonuts();
+  renderServicesTable();
+  renderManageTable();
+  updateNavBadge();
+}
+
+/* ── stats ── */
+function renderStats() {
+  const total = services.length;
+  const healthy = services.filter(s=>s.status==='healthy').length;
+  const unhealthy = services.filter(s=>s.status==='unhealthy').length;
+  const degraded = services.filter(s=>s.status==='degraded').length;
+  set('stat-total', total);
+  set('stat-healthy', healthy);
+  set('stat-degraded', degraded);
+  set('stat-unhealthy', unhealthy);
+}
+function set(id, val) { const el=document.getElementById(id); if(el) el.textContent=val; }
+function updateNavBadge() {
+  const badge = document.getElementById('nav-badge-services');
+  if (badge) badge.textContent = services.length;
+}
+
+/* ── big ring ── */
+function renderBigRing() {
+  const healthy = services.filter(s=>s.status==='healthy').length;
+  const unhealthy = services.filter(s=>s.status==='unhealthy').length;
+  const degraded = services.filter(s=>s.status==='degraded').length;
+  const unknown = services.filter(s=>!['healthy','unhealthy','degraded'].includes(s.status)).length;
+  const total = services.length || 1;
+  drawRing('big-ring-svg', 160, [
+    {label:'Healthy', value:healthy, color:'var(--green)'},
+    {label:'Degraded', value:degraded, color:'var(--yellow)'},
+    {label:'Unhealthy', value:unhealthy, color:'var(--red)'},
+    {label:'Unknown', value:unknown, color:'var(--muted)'},
+  ], 'ring-legend', total);
+}
+
+function drawRing(svgId, size, segments, legendId, total) {
+  const svg = document.getElementById(svgId);
+  if (!svg) return;
+  const cx = size/2, cy = size/2, r = size*0.38, stroke = size*0.14;
+  const circumference = 2 * Math.PI * r;
+  const sum = segments.reduce((a,s)=>a+s.value,0) || 1;
+  svg.innerHTML = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="var(--border)" stroke-width="${stroke}"/>`;
+  let offset = 0;
+  segments.forEach(seg => {
+    const pct = seg.value / sum;
+    const dash = pct * circumference;
+    const gap = circumference - dash;
+    const circle = document.createElementNS('http://www.w3.org/2000/svg','circle');
+    circle.setAttribute('cx', cx); circle.setAttribute('cy', cy); circle.setAttribute('r', r);
+    circle.setAttribute('fill','none'); circle.setAttribute('stroke', seg.color);
+    circle.setAttribute('stroke-width', stroke);
+    circle.setAttribute('stroke-dasharray', `${dash} ${gap}`);
+    circle.setAttribute('stroke-dashoffset', -offset);
+    svg.appendChild(circle);
+    offset += dash;
+  });
+  // center text
+  const pctHealthy = total ? Math.round(segments[0].value/total*100) : 0;
+  svg.innerHTML += `<text x="${cx}" y="${cy-4}" text-anchor="middle" fill="var(--text)" font-size="${size*.12}px" font-family="JetBrains Mono" font-weight="700">${pctHealthy}%</text>`;
+  svg.innerHTML += `<text x="${cx}" y="${cy+size*.1}" text-anchor="middle" fill="var(--text-dim)" font-size="${size*.07}px" font-family="Sora">healthy</text>`;
+  if (legendId) {
+    const legend = document.getElementById(legendId);
+    if (legend) legend.innerHTML = segments.map(s=>`
+      <div class="ring-legend-item">
+        <div class="ring-legend-dot" style="background:${s.color}"></div>
+        <span>${s.label}</span>
+        <span class="ring-legend-val" style="color:${s.color}">${s.value}</span>
+      </div>`).join('');
+  }
+}
+
+/* ── region bars ── */
+function renderRegionBars() {
+  const regions = getRegions();
+  const el = document.getElementById('region-bar-list');
+  if (!el) return;
+  if (regions.length === 0) { el.innerHTML = '<div style="color:var(--text-dim);font-size:13px;text-align:center;padding:20px;">No services yet</div>'; return; }
+  el.innerHTML = regions.map(r => {
+    const svcs = services.filter(s=>s.region===r);
+    const h = svcs.filter(s=>s.status==='healthy').length;
+    const pct = svcs.length ? Math.round(h/svcs.length*100) : 0;
+    const color = pct>=80?'var(--green)':pct>=50?'var(--yellow)':'var(--red)';
+    return `<div style="margin-bottom:12px;">
+      <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:5px;">
+        <span style="font-family:var(--font-mono);font-weight:600;">${r}</span>
+        <span style="color:var(--text-dim)">${h}/${svcs.length} healthy &nbsp;<b style="color:${color}">${pct}%</b></span>
+      </div>
+      <div class="progress-bar-wrap"><div class="progress-bar-fill" style="width:${pct}%;background:${color}"></div></div>
+    </div>`;
+  }).join('');
+}
+
+/* ── recent events ── */
+function renderRecentEvents() {
+  const tbody = document.getElementById('recent-events-tbody');
+  if (!tbody) return;
+  const recent = [...services].sort((a,b)=>(b.lastChecked||0)-(a.lastChecked||0)).slice(0,10);
+  if (recent.length === 0) { tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--text-dim);padding:30px;">No data — click Refresh</td></tr>'; return; }
+  tbody.innerHTML = recent.map(s=>`<tr>
+    <td><b>${s.name}</b></td>
+    <td><span class="version-tag">${s.region}</span></td>
+    <td>${statusBadge(s.status)}</td>
+    <td>${s.version ? `<span class="version-tag">${s.version}</span>` : '<span style="color:var(--muted)">—</span>'}</td>
+    <td style="font-family:var(--font-mono);font-size:11px;color:var(--text-dim)">${s.lastChecked ? timeAgo(s.lastChecked) : '—'}</td>
+  </tr>`).join('');
+}
+
+/* ── region donuts ── */
+function renderRegionDonuts() {
+  const el = document.getElementById('region-donuts');
+  if (!el) return;
+  const regions = getRegions();
+  el.innerHTML = regions.map(r => {
+    const svcs = services.filter(s=>s.region===r);
+    const h = svcs.filter(s=>s.status==='healthy').length;
+    const u = svcs.filter(s=>s.status==='unhealthy').length;
+    const d = svcs.filter(s=>s.status==='degraded').length;
+    const n = svcs.filter(s=>!['healthy','unhealthy','degraded'].includes(s.status)).length;
+    const pct = svcs.length ? Math.round(h/svcs.length*100) : 0;
+    const color = pct>=80?'var(--green)':pct>=50?'var(--yellow)':'var(--red)';
+    const id = 'donut-'+r.replace(/[^a-z0-9]/gi,'');
+    return `<div class="donut-card" onclick="navigate('regions');setTimeout(()=>setRegionTab('${r}'),50)">
+      <div class="donut-label">${r}</div>
+      <div class="donut-wrap">
+        <svg id="${id}" width="100" height="100" viewBox="0 0 100 100"></svg>
+        <div class="donut-center">
+          <div class="donut-pct" style="color:${color}">${pct}%</div>
+          <div class="donut-sub">${svcs.length} svc</div>
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+  // draw each donut
+  regions.forEach(r => {
+    const svcs = services.filter(s=>s.region===r);
+    const h = svcs.filter(s=>s.status==='healthy').length;
+    const u = svcs.filter(s=>s.status==='unhealthy').length;
+    const d = svcs.filter(s=>s.status==='degraded').length;
+    const n = svcs.filter(s=>!['healthy','unhealthy','degraded'].includes(s.status)).length;
+    const id = 'donut-'+r.replace(/[^a-z0-9]/gi,'');
+    drawRing(id, 100, [
+      {label:'Healthy', value:h, color:'var(--green)'},
+      {label:'Degraded', value:d, color:'var(--yellow)'},
+      {label:'Unhealthy', value:u, color:'var(--red)'},
+      {label:'Unknown', value:n, color:'var(--muted)'},
+    ], null, svcs.length);
+  });
+}
+
+/* ── services table ── */
+function renderServicesTable() {
+  const tbody = document.getElementById('services-tbody');
+  if (!tbody) return;
+  const search = (document.getElementById('svc-search')?.value||'').toLowerCase();
+  const rf = document.getElementById('svc-region-filter')?.value||'';
+  const sf = document.getElementById('svc-status-filter')?.value||'';
+  const filtered = services.filter(s =>
+    (!search || s.name.toLowerCase().includes(search) || s.region.toLowerCase().includes(search)) &&
+    (!rf || s.region === rf) &&
+    (!sf || s.status === sf)
+  );
+  if (filtered.length === 0) { tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--text-dim);padding:30px;">No services match filters</td></tr>'; return; }
+  tbody.innerHTML = filtered.map(s=>`<tr>
+    <td><b>${s.name}</b>${s.serviceName&&s.serviceName!==s.name?`<br><span style="color:var(--text-dim);font-size:11px;font-family:var(--font-mono)">${s.serviceName}</span>`:''}</td>
+    <td><span class="version-tag">${s.region}</span></td>
+    <td>${s.version?`<span class="version-tag">${s.version}</span>`:'<span style="color:var(--muted)">—</span>'}</td>
+    <td>${statusBadge(s.status)}</td>
+    <td style="font-family:var(--font-mono);font-size:11px;color:var(--text-dim)">${s.responseMs!=null?s.responseMs+'ms':'—'}</td>
+    <td style="font-family:var(--font-mono);font-size:11px;color:var(--text-dim)">${s.lastChecked?timeAgo(s.lastChecked):'—'}</td>
+    <td>
+      <button class="icon-btn" onclick="checkSingle('${s.id}')" title="Check now">🔄</button>
+      <button class="icon-btn" onclick="openEditModal('${s.id}')" title="Edit">✏️</button>
+    </td>
+  </tr>`).join('');
+}
+
+/* ── manage table ── */
+function renderManageTable() {
+  const tbody = document.getElementById('manage-tbody');
+  if (!tbody) return;
+  const search = (document.getElementById('manage-search')?.value||'').toLowerCase();
+  const filtered = services.filter(s=>!search||s.name.toLowerCase().includes(search)||s.region.toLowerCase().includes(search));
+  if (filtered.length===0) { tbody.innerHTML='<tr><td colspan="5" style="text-align:center;color:var(--text-dim);padding:30px;">No services. Add one above.</td></tr>'; return; }
+  tbody.innerHTML = filtered.map(s=>`<tr>
+    <td><b>${s.name}</b></td>
+    <td><span class="version-tag">${s.region}</span></td>
+    <td style="font-family:var(--font-mono);font-size:11px;color:var(--text-dim);max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${s.url}">${s.url}</td>
+    <td style="font-size:11px;color:var(--text-dim)">${s.added?new Date(s.added).toLocaleDateString():'—'}</td>
+    <td>
+      <button class="icon-btn" onclick="openEditModal('${s.id}')" title="Edit">✏️</button>
+      <button class="icon-btn danger" onclick="deleteService('${s.id}')" title="Delete">🗑</button>
+    </td>
+  </tr>`).join('');
+}
+
+/* ── regions page ── */
+function renderRegionsPage() {
+  const regions = getRegions();
+  const bar = document.getElementById('region-tabs-bar');
+  if (!bar) return;
+  bar.innerHTML = regions.map(r=>`<div class="rtab" id="rtab-${r.replace(/[^a-z0-9]/gi,'')}" onclick="setRegionTab('${r}')">${r}</div>`).join('');
+  if (!currentRegionTab || !regions.includes(currentRegionTab)) currentRegionTab = regions[0];
+  if (currentRegionTab) setRegionTab(currentRegionTab);
+}
+function setRegionTab(region) {
+  currentRegionTab = region;
+  document.querySelectorAll('.rtab').forEach(t=>t.classList.remove('active'));
+  const el = document.getElementById('rtab-'+region.replace(/[^a-z0-9]/gi,''));
+  if (el) el.classList.add('active');
+  const svcs = services.filter(s=>s.region===region);
+  const content = document.getElementById('region-detail-content');
+  if (!content) return;
+  const h = svcs.filter(s=>s.status==='healthy').length;
+  const u = svcs.filter(s=>s.status==='unhealthy').length;
+  const d = svcs.filter(s=>s.status==='degraded').length;
+  const n = svcs.filter(s=>!['healthy','unhealthy','degraded'].includes(s.status)).length;
+  const donutId = 'region-detail-donut';
+  content.innerHTML = `
+    <div class="two-col" style="margin-bottom:20px;">
+      <div class="card" style="display:flex;align-items:center;gap:30px;">
+        <div style="position:relative;width:140px;height:140px;flex-shrink:0;">
+          <svg id="${donutId}" width="140" height="140" viewBox="0 0 140 140"></svg>
+          <div style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);text-align:center;">
+            <div style="font-size:22px;font-weight:700;font-family:var(--font-mono);color:${h/svcs.length>=.8?'var(--green)':'var(--yellow)'}">
+              ${svcs.length?Math.round(h/svcs.length*100):0}%
+            </div>
+            <div style="font-size:10px;color:var(--text-dim)">healthy</div>
+          </div>
+        </div>
+        <div style="flex:1">
+          <div style="font-size:18px;font-weight:700;margin-bottom:8px;">${region}</div>
+          <div style="display:flex;gap:16px;flex-wrap:wrap;">
+            <div><div style="font-size:22px;font-weight:700;font-family:var(--font-mono);color:var(--green)">${h}</div><div style="font-size:11px;color:var(--text-dim)">Healthy</div></div>
+            <div><div style="font-size:22px;font-weight:700;font-family:var(--font-mono);color:var(--yellow)">${d}</div><div style="font-size:11px;color:var(--text-dim)">Degraded</div></div>
+            <div><div style="font-size:22px;font-weight:700;font-family:var(--font-mono);color:var(--red)">${u}</div><div style="font-size:11px;color:var(--text-dim)">Unhealthy</div></div>
+            <div><div style="font-size:22px;font-weight:700;font-family:var(--font-mono);color:var(--muted)">${n}</div><div style="font-size:11px;color:var(--text-dim)">Unknown</div></div>
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title">Actions</div>
+        <button class="btn btn-primary" onclick="checkRegion('${region}')" style="width:100%;margin-bottom:10px;">🔄 Check All in ${region}</button>
+        <button class="btn btn-secondary" onclick="openAddServiceModal('${region}')" style="width:100%">+ Add Service to ${region}</button>
+      </div>
+    </div>
+    <div class="card">
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Service</th><th>Version</th><th>Status</th><th>Response</th><th>Last Check</th><th>Actions</th></tr></thead>
+          <tbody>
+            ${svcs.map(s=>`<tr>
+              <td><b>${s.name}</b></td>
+              <td>${s.version?`<span class="version-tag">${s.version}</span>`:'—'}</td>
+              <td>${statusBadge(s.status)}</td>
+              <td style="font-family:var(--font-mono);font-size:11px;color:var(--text-dim)">${s.responseMs!=null?s.responseMs+'ms':'—'}</td>
+              <td style="font-family:var(--font-mono);font-size:11px;color:var(--text-dim)">${s.lastChecked?timeAgo(s.lastChecked):'—'}</td>
+              <td><button class="icon-btn" onclick="checkSingle('${s.id}')">🔄</button> <button class="icon-btn" onclick="openEditModal('${s.id}')">✏️</button></td>
+            </tr>`).join('')}
+          </tbody>
+        </table>
+      </div>
+    </div>`;
+  drawRing(donutId, 140, [
+    {label:'Healthy', value:h, color:'var(--green)'},
+    {label:'Degraded', value:d, color:'var(--yellow)'},
+    {label:'Unhealthy', value:u, color:'var(--red)'},
+    {label:'Unknown', value:n, color:'var(--muted)'},
+  ], null, svcs.length);
+}
+
+/* ══════════════════════════════════════════════
+   HEALTH CHECKS (calls Python backend)
+══════════════════════════════════════════════ */
+async function checkSingle(id) {
+  const svc = services.find(s=>s.id===id);
+  if (!svc) return;
+  svc.status = 'checking';
+  renderServicesTable(); renderRecentEvents();
+  try {
+    const res = await fetch(`${BACKEND}/api/check`, {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({url: svc.url})
+    });
+    const data = await res.json();
+    svc.status = data.status;
+    svc.version = data.version || null;
+    svc.serviceName = data.service_name || svc.name;
+    svc.responseMs = data.response_ms || null;
+    svc.lastChecked = Date.now();
+  } catch(e) {
+    svc.status = 'unhealthy';
+    svc.lastChecked = Date.now();
+    svc.responseMs = null;
+  }
+  saveLocalData();
+  renderAll();
+  if (currentPage === 'regions') renderRegionsPage();
+}
+
+async function checkAllServices() {
+  toast('🔄 Checking all services…','info');
+  const promises = services.map(s => checkSingle(s.id));
+  await Promise.allSettled(promises);
+  toast('✅ All checks complete','success');
+}
+
+async function checkRegion(region) {
+  const svcs = services.filter(s=>s.region===region);
+  toast(`🔄 Checking ${svcs.length} services in ${region}…`,'info');
+  await Promise.allSettled(svcs.map(s=>checkSingle(s.id)));
+  toast(`✅ ${region} check complete`,'success');
+  renderRegionsPage();
+}
+
+function refreshAll() { checkAllServices(); }
+
+/* ══════════════════════════════════════════════
+   VERIFY
+══════════════════════════════════════════════ */
+function populateVerifyDropdowns() {
+  const ss = document.getElementById('verify-service-select');
+  const sr = document.getElementById('verify-region-select');
+  if (!ss||!sr) return;
+  const names = [...new Set(services.map(s=>s.name))].sort();
+  ss.innerHTML = '<option value="">— select service —</option>' + names.map(n=>`<option value="${n}">${n}</option>`).join('');
+  const regions = getRegions();
+  sr.innerHTML = '<option value="">— select region —</option>' + regions.map(r=>`<option value="${r}">${r}</option>`).join('');
+}
+function prefillVerify() {
+  const name = document.getElementById('verify-service-select')?.value;
+  const region = document.getElementById('verify-region-select')?.value;
+  if (name && region) {
+    const svc = services.find(s=>s.name===name&&s.region===region);
+    if (svc) document.getElementById('verify-url').value = svc.url;
+  }
+}
+async function runVerify() {
+  const url = document.getElementById('verify-url').value.trim();
+  const expName = document.getElementById('verify-expected-name').value.trim();
+  const expVer  = document.getElementById('verify-expected-version').value.trim();
+  const resultEl = document.getElementById('verify-result');
+  if (!url) { toast('Enter a URL','error'); return; }
+  resultEl.style.display = 'block';
+  resultEl.innerHTML = '<div class="spinner"></div> Checking…';
+  try {
+    const res = await fetch(`${BACKEND}/api/check`, {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({url})
+    });
+    const data = await res.json();
+    const ok = data.status === 'healthy';
+    const nameOk = !expName || data.service_name === expName;
+    const verOk  = !expVer  || data.version === expVer;
+    const allOk = ok && nameOk && verOk;
+    resultEl.innerHTML = `
+      <div style="color:${allOk?'var(--green)':'var(--red)'};font-weight:700;margin-bottom:8px;">${allOk?'✅ PASSED':'❌ FAILED'}</div>
+      <div>Status: <b style="color:${ok?'var(--green)':'var(--red)'}">${data.status||'—'}</b></div>
+      <div>Service Name: <b>${data.service_name||'—'}</b> ${expName?(nameOk?'✅':'❌ expected '+expName):''}</div>
+      <div>Version: <b>${data.version||'—'}</b> ${expVer?(verOk?'✅':'❌ expected '+expVer):''}</div>
+      <div>Response: <b>${data.response_ms||'—'}ms</b></div>
+      <div style="margin-top:6px;color:var(--text-dim);">Raw: <span style="word-break:break-all;">${JSON.stringify(data.raw||{})}</span></div>`;
+    verifyHistory.unshift({url, result:data, passed:allOk, ts:Date.now()});
+    renderVerifyHistory();
+  } catch(e) {
+    resultEl.innerHTML = `<div style="color:var(--red)">❌ Error: ${e.message}</div>`;
+  }
+}
+function renderVerifyHistory() {
+  const el = document.getElementById('verify-history-list');
+  if (!el) return;
+  if (verifyHistory.length===0) return;
+  el.innerHTML = verifyHistory.slice(0,20).map(h=>`
+    <div style="padding:10px 12px;background:var(--surface2);border-radius:var(--radius-sm);border:1px solid ${h.passed?'rgba(0,230,118,.2)':'rgba(255,23,68,.2)'};">
+      <div style="display:flex;justify-content:space-between;margin-bottom:4px;">
+        <span style="font-size:11px;font-weight:700;color:${h.passed?'var(--green)':'var(--red)'}">${h.passed?'✅ PASS':'❌ FAIL'}</span>
+        <span style="font-size:10px;color:var(--text-dim);font-family:var(--font-mono)">${timeAgo(h.ts)}</span>
+      </div>
+      <div style="font-family:var(--font-mono);font-size:10px;color:var(--text-dim);word-break:break-all;">${h.url}</div>
+      ${h.result.version?`<div style="margin-top:4px;"><span class="version-tag">${h.result.version}</span></div>`:''}
+    </div>`).join('');
+}
+
+/* ══════════════════════════════════════════════
+   K8S / PODS
+══════════════════════════════════════════════ */
+async function refreshK8s() {
+  if (clusters.length === 0) { toast('No clusters configured','error'); return; }
+  toast('🔄 Fetching pod data…','info');
+  for (const cluster of clusters) {
+    try {
+      const res = await fetch(`${BACKEND}/api/k8s/pods`, {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({cluster})
+      });
+      const data = await res.json();
+      if (data.pods) {
+        podData = data.pods;
+        renderK8sStats();
+        renderPodsTable();
+        renderK8sNamespaces();
+        toast(`✅ Fetched ${data.pods.length} pods from ${cluster.name}`,'success');
+      }
+    } catch(e) {
+      toast(`❌ Failed to fetch pods from ${cluster.name}: ${e.message}`,'error');
+    }
+  }
+}
+
+function renderK8sStats() {
+  const total = podData.length;
+  const running = podData.filter(p=>p.status==='Running').length;
+  const pending = podData.filter(p=>p.status==='Pending').length;
+  const errored = podData.filter(p=>!['Running','Pending'].includes(p.status)).length;
+  set('k8s-total-pods', total);
+  set('k8s-running', running);
+  set('k8s-pending', pending);
+  set('k8s-error', errored);
+  drawRing('k8s-ring-svg', 140, [
+    {label:'Running', value:running, color:'var(--green)'},
+    {label:'Pending', value:pending, color:'var(--yellow)'},
+    {label:'Failed/Unknown', value:errored, color:'var(--red)'},
+  ], 'k8s-ring-legend', total);
+}
+
+function renderPodsTable() {
+  const tbody = document.getElementById('pods-tbody');
+  if (!tbody) return;
+  if (podData.length===0) { tbody.innerHTML='<tr><td colspan="6" style="text-align:center;color:var(--text-dim);padding:30px;">No pod data. Configure a cluster and click Refresh.</td></tr>'; return; }
+  const search = (document.getElementById('pod-search')?.value||'').toLowerCase();
+  const nf = document.getElementById('pod-ns-filter')?.value||'';
+  const sf = document.getElementById('pod-status-filter')?.value||'';
+  const filtered = podData.filter(p=>
+    (!search||p.name.toLowerCase().includes(search))&&
+    (!nf||p.namespace===nf)&&
+    (!sf||p.status===sf)
+  );
+  tbody.innerHTML = filtered.map(p=>`<tr>
+    <td style="font-family:var(--font-mono);font-size:12px;">${p.name}</td>
+    <td><span class="version-tag">${p.namespace}</span></td>
+    <td>${podStatusBadge(p.status)}</td>
+    <td style="font-family:var(--font-mono)">${p.restarts||0}</td>
+    <td style="font-size:12px;color:var(--text-dim)">${p.node||'—'}</td>
+    <td style="font-size:12px;color:var(--text-dim)">${p.age||'—'}</td>
+  </tr>`).join('');
+}
+
+function renderK8sNamespaces() {
+  const namespaces = [...new Set(podData.map(p=>p.namespace))];
+  const el = document.getElementById('k8s-namespace-list');
+  if (!el) return;
+  el.innerHTML = namespaces.map(ns=>{
+    const pods = podData.filter(p=>p.namespace===ns);
+    const running = pods.filter(p=>p.status==='Running').length;
+    const pct = pods.length?Math.round(running/pods.length*100):0;
+    const color = pct>=80?'var(--green)':pct>=50?'var(--yellow)':'var(--red)';
+    return `<div style="padding:12px 0;border-bottom:1px solid var(--border);">
+      <div style="display:flex;justify-content:space-between;margin-bottom:6px;">
+        <span style="font-family:var(--font-mono);font-weight:600">${ns}</span>
+        <span style="font-size:12px;color:var(--text-dim)">${running}/${pods.length} running &nbsp;<b style="color:${color}">${pct}%</b></span>
+      </div>
+      <div class="progress-bar-wrap"><div class="progress-bar-fill" style="width:${pct}%;background:${color}"></div></div>
+    </div>`;
+  }).join('');
+  // populate pod ns filter
+  const nsFilter = document.getElementById('pod-ns-filter');
+  if (nsFilter) {
+    nsFilter.innerHTML = '<option value="">All Namespaces</option>' + namespaces.map(ns=>`<option value="${ns}">${ns}</option>`).join('');
+  }
+}
+
+/* ══════════════════════════════════════════════
+   MODALS — ADD / EDIT SERVICE
+══════════════════════════════════════════════ */
+let editingId = null;
+
+function openAddServiceModal(prefillRegion) {
+  editingId = null;
+  document.getElementById('modal-add-title').textContent = '➕ Add Service';
+  document.getElementById('svc-name-input').value = '';
+  document.getElementById('svc-new-region-input').value = prefillRegion||'';
+  document.getElementById('svc-url-input').value = '';
+  populateModalRegions('svc-region-input');
+  if (prefillRegion) document.getElementById('svc-region-input').value = prefillRegion;
+  openModal('modal-add-service');
+}
+
+function saveService() {
+  const name = document.getElementById('svc-name-input').value.trim();
+  const regionSel = document.getElementById('svc-region-input').value;
+  const regionNew = document.getElementById('svc-new-region-input').value.trim();
+  const region = regionNew || regionSel;
+  const url = document.getElementById('svc-url-input').value.trim();
+  if (!name||!region||!url) { toast('Fill in all fields','error'); return; }
+  services.push({id:uid(), name, region, url, status:'unknown', version:null, serviceName:null, responseMs:null, lastChecked:null, added:Date.now()});
+  saveLocalData();
+  populateRegionFilters();
+  renderAll();
+  closeModal('modal-add-service');
+  toast(`✅ Added ${name} in ${region}`,'success');
+  checkSingle(services[services.length-1].id);
+}
+
+function openEditModal(id) {
+  editingId = id;
+  const svc = services.find(s=>s.id===id);
+  if (!svc) return;
+  document.getElementById('edit-svc-id').value = id;
+  document.getElementById('edit-svc-name').value = svc.name;
+  document.getElementById('edit-svc-region').value = svc.region;
+  document.getElementById('edit-svc-url').value = svc.url;
+  openModal('modal-edit-service');
+}
+
+function updateService() {
+  const id = document.getElementById('edit-svc-id').value;
+  const svc = services.find(s=>s.id===id);
+  if (!svc) return;
+  svc.name   = document.getElementById('edit-svc-name').value.trim();
+  svc.region = document.getElementById('edit-svc-region').value.trim();
+  svc.url    = document.getElementById('edit-svc-url').value.trim();
+  saveLocalData();
+  populateRegionFilters();
+  renderAll();
+  closeModal('modal-edit-service');
+  toast(`✅ Updated ${svc.name}`,'success');
+}
+
+function deleteServiceFromEdit() {
+  const id = document.getElementById('edit-svc-id').value;
+  deleteService(id);
+  closeModal('modal-edit-service');
+}
+
+function deleteService(id) {
+  const svc = services.find(s=>s.id===id);
+  if (!svc) return;
+  if (!confirm(`Delete ${svc.name} (${svc.region})?`)) return;
+  services = services.filter(s=>s.id!==id);
+  saveLocalData();
+  populateRegionFilters();
+  renderAll();
+  toast(`🗑 Deleted ${svc.name}`,'success');
+}
+
+/* ══════════════════════════════════════════════
+   MODALS — CLUSTERS
+══════════════════════════════════════════════ */
+function openAddClusterModal() { openModal('modal-add-cluster'); }
+function saveCluster() {
+  const name = document.getElementById('cluster-name-input').value.trim();
+  const apiUrl = document.getElementById('cluster-api-url-input').value.trim();
+  const secretName = document.getElementById('cluster-secret-name').value.trim();
+  const namespace = document.getElementById('cluster-ns-input').value.trim() || 'default';
+  if (!name||!apiUrl||!secretName) { toast('Fill in all cluster fields','error'); return; }
+  clusters.push({id:uid(), name, apiUrl, secretName, namespace});
+  saveLocalData();
+  renderClusters();
+  closeModal('modal-add-cluster');
+  toast(`✅ Cluster ${name} added`,'success');
+}
+function renderClusters() {
+  const el = document.getElementById('clusters-list');
+  if (!el) return;
+  if (clusters.length===0) { el.innerHTML='<div style="color:var(--text-dim);font-size:13px;text-align:center;padding:16px;">No clusters configured</div>'; return; }
+  el.innerHTML = clusters.map(c=>`
+    <div style="padding:12px;background:var(--surface2);border-radius:var(--radius-sm);border:1px solid var(--border);margin-bottom:10px;">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;">
+        <div>
+          <div style="font-weight:700;margin-bottom:4px;">☸️ ${c.name}</div>
+          <div style="font-family:var(--font-mono);font-size:11px;color:var(--text-dim)">${c.apiUrl}</div>
+          <div style="font-size:11px;color:var(--text-dim);margin-top:3px;">Secret: <span style="color:var(--accent)">${c.secretName}</span> &nbsp;|&nbsp; NS: ${c.namespace}</div>
+        </div>
+        <button class="icon-btn danger" onclick="deleteCluster('${c.id}')">🗑</button>
+      </div>
+    </div>`).join('');
+}
+function deleteCluster(id) {
+  clusters = clusters.filter(c=>c.id!==id);
+  saveLocalData();
+  renderClusters();
+  toast('🗑 Cluster removed','success');
+}
+
+/* ══════════════════════════════════════════════
+   IMPORT
+══════════════════════════════════════════════ */
+function openImportModal() { openModal('modal-import'); }
+function importServices() {
+  try {
+    const raw = document.getElementById('import-json').value.trim();
+    const arr = JSON.parse(raw);
+    if (!Array.isArray(arr)) throw new Error('Must be array');
+    let added=0;
+    arr.forEach(item=>{
+      if (!item.name||!item.region||!item.url) return;
+      services.push({id:uid(), name:item.name, region:item.region, url:item.url,
+        status:'unknown', version:null, serviceName:null, responseMs:null, lastChecked:null, added:Date.now()});
+      added++;
+    });
+    saveLocalData();
+    populateRegionFilters();
+    renderAll();
+    closeModal('modal-import');
+    toast(`✅ Imported ${added} services`,'success');
+    checkAllServices();
+  } catch(e) {
+    toast(`❌ JSON parse error: ${e.message}`,'error');
+  }
+}
+
+/* ══════════════════════════════════════════════
+   SETTINGS
+══════════════════════════════════════════════ */
+function saveSecretsManagerConfig() {
+  const cfg = {
+    url: document.getElementById('sm-url').value.trim(),
+    iamKey: document.getElementById('sm-iam-key').value,
+    group: document.getElementById('sm-group').value.trim()
+  };
+  localStorage.setItem('sm_config', JSON.stringify(cfg));
+  toast('✅ Secrets Manager config saved','success');
+}
+async function testSecretsManager() {
+  const cfg = JSON.parse(localStorage.getItem('sm_config')||'{}');
+  const resultEl = document.getElementById('sm-test-result');
+  resultEl.style.display = 'block';
+  resultEl.innerHTML = '<div class="spinner"></div> Testing connection…';
+  try {
+    const res = await fetch(`${BACKEND}/api/secrets/test`, {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify(cfg)
+    });
+    const data = await res.json();
+    resultEl.innerHTML = data.ok
+      ? `<span style="color:var(--green)">✅ Connected — ${data.message||''}</span>`
+      : `<span style="color:var(--red)">❌ ${data.error||'Failed'}</span>`;
+  } catch(e) {
+    resultEl.innerHTML = `<span style="color:var(--red)">❌ ${e.message}</span>`;
+  }
+}
+function saveBackendUrl() {
+  BACKEND = document.getElementById('backend-url').value.trim().replace(/\/$/, '');
+  localStorage.setItem('backend_url', BACKEND);
+  toast('✅ Backend URL saved','success');
+}
+function setRefreshInterval() {
+  refreshInterval = parseInt(document.getElementById('refresh-interval').value);
+  localStorage.setItem('refresh_interval', String(refreshInterval));
+  restartRefreshTimer();
+  toast(`⏱ Refresh set to ${refreshInterval}s`,'info');
+}
+function toggleSecret(id) {
+  const el = document.getElementById(id);
+  el.type = el.type==='password'?'text':'password';
+}
+
+/* ══════════════════════════════════════════════
+   AUTO-REFRESH TIMER
+══════════════════════════════════════════════ */
+function startRefreshTimer() {
+  refreshCountdown = refreshInterval;
+  refreshTimer = setInterval(()=>{
+    refreshCountdown--;
+    document.getElementById('timer-text').textContent = `Auto-refresh in ${refreshCountdown}s`;
+    if (refreshCountdown <= 0) {
+      checkAllServices();
+      refreshCountdown = refreshInterval;
+    }
+  }, 1000);
+}
+function restartRefreshTimer() {
+  clearInterval(refreshTimer);
+  startRefreshTimer();
+}
+
+/* ══════════════════════════════════════════════
+   HELPERS
+══════════════════════════════════════════════ */
+function getRegions() { return [...new Set(services.map(s=>s.region))].sort(); }
+
+function populateRegionFilters() {
+  const regions = getRegions();
+  ['svc-region-filter'].forEach(id=>{
+    const el = document.getElementById(id);
+    if (!el) return;
+    const cur = el.value;
+    el.innerHTML = '<option value="">All Regions</option>' + regions.map(r=>`<option value="${r}">${r}</option>`).join('');
+    el.value = cur;
+  });
+}
+function populateModalRegions(id) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  const regions = getRegions();
+  el.innerHTML = '<option value="">— existing regions —</option>' + regions.map(r=>`<option value="${r}">${r}</option>`).join('');
+}
+
+function statusBadge(status) {
+  const map = {
+    healthy:   ['healthy', '● Healthy'],
+    unhealthy: ['unhealthy','● Unhealthy'],
+    degraded:  ['degraded', '● Degraded'],
+    checking:  ['checking', '⟳ Checking'],
+    unknown:   ['unknown',  '○ Unknown'],
+  };
+  const [cls, label] = map[status] || ['unknown','○ Unknown'];
+  return `<span class="badge ${cls}">${label}</span>`;
+}
+
+function podStatusBadge(status) {
+  if (status==='Running') return `<span class="badge healthy">● Running</span>`;
+  if (status==='Pending') return `<span class="badge degraded">● Pending</span>`;
+  if (status==='ContainerStatusUnknown') return `<span class="badge unknown">○ CSUnknown</span>`;
+  return `<span class="badge unhealthy">● ${status}</span>`;
+}
+
+function timeAgo(ts) {
+  const s = Math.floor((Date.now()-ts)/1000);
+  if (s<60) return `${s}s ago`;
+  if (s<3600) return `${Math.floor(s/60)}m ago`;
+  return `${Math.floor(s/3600)}h ago`;
+}
+
+function toast(msg, type='info') {
+  const c = document.getElementById('toast-container');
+  const el = document.createElement('div');
+  el.className = `toast ${type}`;
+  const icons = {success:'✅', error:'❌', info:'ℹ️'};
+  el.innerHTML = `<span>${icons[type]||'ℹ️'}</span><span>${msg}</span>`;
+  c.appendChild(el);
+  setTimeout(()=>el.remove(), 3500);
+}
+
+function openModal(id) { document.getElementById(id).classList.add('open'); }
+function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+
+// close modals on overlay click
+document.querySelectorAll('.modal-overlay').forEach(m=>{
+  m.addEventListener('click', e=>{ if(e.target===m) m.classList.remove('open'); });
+});
+</script>
+</body>
+</html>
